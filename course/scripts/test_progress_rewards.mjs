@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createProgress, validateProgress } from '../assets/js/core/progress.js';
 import {
   moduleHearts,
+  moduleJourneyState,
   playerLevel,
   recordDungeon,
   recordExercise,
@@ -64,6 +65,23 @@ test('maps module thresholds to hearts and XP to levels', () => {
   assert.equal(playerLevel(100), 2);
   assert.equal(playerLevel(400), 3);
   assert.throws(() => playerLevel(-1), /non-negative/);
+});
+
+test('unlocks available modules sequentially only after each preceding boss badge', () => {
+  const modules = ['m0', 'm1', 'm2', 'm3'];
+  assert.deepEqual(moduleJourneyState('m0', modules, []), { unlocked: true, completed: false });
+  assert.deepEqual(moduleJourneyState('m1', modules, []), { unlocked: false, completed: false });
+  assert.deepEqual(moduleJourneyState('m1', modules, ['m0-boss']), { unlocked: true, completed: false });
+  assert.deepEqual(moduleJourneyState('m2', modules, ['m0-boss', 'm1-boss']), { unlocked: true, completed: false });
+  assert.deepEqual(
+    moduleJourneyState('m2', modules, ['m0-boss', 'm1-boss', 'm2-boss']),
+    { unlocked: true, completed: true },
+  );
+  assert.deepEqual(moduleJourneyState('m4', modules, ['m0-boss', 'm1-boss', 'm2-boss', 'm3-boss']), {
+    unlocked: false,
+    completed: false,
+  });
+  assert.deepEqual(moduleJourneyState('m2', modules, ['m2-boss']), { unlocked: false, completed: false });
 });
 
 test('records an optional dungeon result without XP and counts it separately from the fight', () => {

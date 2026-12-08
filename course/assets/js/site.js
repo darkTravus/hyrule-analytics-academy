@@ -5,7 +5,7 @@ import {
   loadProgress,
   saveProgress,
 } from './core/progress.js';
-import { moduleHearts, playerLevel } from './core/progress-rewards.js';
+import { moduleHearts, moduleJourneyState, playerLevel } from './core/progress-rewards.js';
 
 const form = document.querySelector('#create-progress');
 const aliasInput = document.querySelector('#alias');
@@ -51,13 +51,28 @@ function renderProgress(value) {
     : 'Aucune progression chargée.';
   if (value) aliasInput.value = value.alias;
 
-  for (const card of document.querySelectorAll('.map-node[data-module]')) {
-    const module = value?.modules?.[card.dataset.module];
-    const hearts = moduleHearts(module);
-    const completed = hearts.quiz === 1
-      && hearts.exercises === 1
-      && (card.dataset.module === 'm0' ? Boolean(module?.deliverable_url) : hearts.fight === 1);
+  const cards = [...document.querySelectorAll('.map-node[data-module]')];
+  const availableModules = cards
+    .filter(card => card.dataset.available === 'true')
+    .map(card => card.dataset.module);
+  for (const card of cards) {
+    const moduleId = card.dataset.module;
+    const { unlocked, completed } = moduleJourneyState(moduleId, availableModules, value?.badges ?? []);
+    const state = card.querySelector('.region-state');
+    const indicator = state.querySelector('i');
+    const link = card.querySelector('.region-card__link');
+    const regionLock = card.querySelector('.region-lock');
+    const status = completed ? 'TERMINÉE' : unlocked ? 'OUVERTE' : 'VERROUILLÉE';
+
+    card.classList.toggle('map-node--ready', unlocked && !completed);
+    card.classList.toggle('map-node--locked', !unlocked);
     card.classList.toggle('map-node--completed', completed);
+    state.replaceChildren(indicator, document.createTextNode(` ${status}`));
+    if (link) {
+      link.hidden = !unlocked;
+      link.setAttribute('aria-disabled', String(!unlocked));
+    }
+    if (regionLock) regionLock.textContent = unlocked ? '↗' : '⌑';
   }
 }
 

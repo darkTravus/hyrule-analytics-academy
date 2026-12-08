@@ -12,6 +12,18 @@ export const MODULE_HEARTS = Object.freeze({
   fight: 1,
 });
 
+export function moduleJourneyState(moduleId, availableModuleIds, badges) {
+  const index = availableModuleIds.indexOf(moduleId);
+  if (index < 0) return { unlocked: false, completed: false };
+  const unlocked = availableModuleIds
+    .slice(0, index)
+    .every(priorModuleId => badges.includes(`${priorModuleId}-boss`));
+  return {
+    unlocked,
+    completed: unlocked && badges.includes(`${moduleId}-boss`),
+  };
+}
+
 function assertRewardProgress(progress) {
   validateProgress(progress);
   return progress;

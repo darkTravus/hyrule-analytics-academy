@@ -2,6 +2,7 @@ import { createFight, nextQuestion, resolve, summary } from './boss-fight.js';
 import { checkAnswer } from './quiz.js';
 
 let instanceCount = 0;
+const FEEDBACK_DELAY_MS = 1800;
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -131,6 +132,7 @@ export function mountFight(root, {
   let current = null;
   let startedAt;
   let completed = false;
+  let advanceTimeout;
   const idPrefix = `fight-${++instanceCount}`;
 
   const live = element('p', undefined, 'fight-live');
@@ -144,8 +146,20 @@ export function mountFight(root, {
     const seconds = Math.max(0, Math.round((performance.now() - startedAt) / 1000));
     const result = summary(state, seconds);
     const heading = element('h3', state.status === 'won' ? 'Victoire !' : 'Combat terminé');
+    heading.tabIndex = -1;
     const detail = element('p', `${result.rounds} questions, ${Math.round(result.accuracy * 100)} % de bonnes réponses, ${result.pv_left} PV restants.`);
-    root.replaceChildren(heading, detail, live);
+    const contents = [heading];
+    if (result.won) {
+      const badge = element('div', undefined, 'fight-badge-reward');
+      badge.setAttribute('aria-label', 'Badge du boss obtenu');
+      const emblem = element('span', '✦', 'fight-badge-reward__emblem');
+      emblem.setAttribute('aria-hidden', 'true');
+      badge.append(emblem, element('strong', 'Badge du boss obtenu'));
+      contents.push(badge);
+    }
+    contents.push(detail, live);
+    root.replaceChildren(...contents);
+    heading.focus();
     live.textContent = state.status === 'won' ? 'Tu as remporté le combat.' : 'Le combat est terminé.';
     try {
       onComplete(result);
@@ -182,21 +196,20 @@ export function mountFight(root, {
           : `Réponse incorrecte : tu perds ${state.event.dmg} PV.`;
         const feedback = element('p', `${outcome} ${question.explanation}`);
         feedback.className = `fight-feedback fight-feedback--${state.event.type}`;
-        const next = element('button', state.status === 'ongoing' ? 'Continuer' : 'Voir le résultat');
-        next.type = 'button';
-        next.addEventListener('click', () => state.status === 'ongoing' ? renderQuestion() : finish(), { once: true });
         root.replaceChildren(fightArena());
         const arena = root.firstElementChild;
         arena.append(
           progressMeter('Tes PV', state.playerHp, state.r.playerHp),
           progressMeter(`PV de ${enemyName}`, state.bossHp, state.r.bossHp),
           feedback,
-          next,
           live,
         );
         visualImpact(arena, state.event);
         live.textContent = outcome;
-        next.focus();
+        advanceTimeout = setTimeout(() => {
+          if (state.status === 'ongoing') renderQuestion();
+          else finish();
+        }, FEEDBACK_DELAY_MS);
       } catch (error) {
         submit.disabled = false;
         live.textContent = `Impossible de vérifier la réponse : ${error.message}`;
@@ -219,6 +232,7 @@ export function mountFight(root, {
   renderQuestion();
   return {
     destroy() {
+      clearTimeout(advanceTimeout);
       root.replaceChildren();
       completed = true;
     },
